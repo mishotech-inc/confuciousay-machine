@@ -1,0 +1,35 @@
+name: reel-queue
+# One finished Reel a day at 12:30 Pacific, from queue.csv. GitHub starts timers late, so it is
+# started every hour; the first run of the day waits for 12:30, later runs see it is done and stop.
+# To pause: Actions > reel-queue > Disable workflow. To skip a Reel: delete its row in queue.csv.
+on:
+  schedule:
+    - cron: "23 15-23 * * *"
+    - cron: "23 0-4 * * *"
+  workflow_dispatch:
+concurrency:
+  group: reel-queue
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 1}
+      - run: pip install -q requests
+      - name: Publish the next Reel if it is due
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: python3 -u reel_queue.py
+      - name: Save the log
+        if: always()
+        run: |
+          git config user.name "confuciousay-machine"
+          git config user.email "actions@users.noreply.github.com"
+          git add logs/reels.json
+          git diff --cached --quiet || (git commit -qm "log: reel $(date -u +%F)" && git pull -q --rebase && git push -q)

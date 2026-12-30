@@ -1,3 +1,9 @@
+# Confuciousay: what runs now (Dec 30, 2026)
+
+`reel-queue` publishes one finished Reel a day at 12:30 Pacific, from Dec 31, 2026: Reels 14 to 56 in `queue.csv`, videos on the `reels` branch, log in `logs/reels.json`. AI label always on. The older `publish`, `stage` and `refresh-token` workflows are switched off, not deleted. Everything below describes the older setup.
+
+---
+
 # confuciousay-machine
 
 Self-running content machine for the @confuciousay Instagram brand. Renders, publishes, and measures 3 posts/day with zero manual steps. Full runbook: `confuciousay_automation_v2.md` in the Cowork project folder (PROJECTS/Confucious Brand/).
