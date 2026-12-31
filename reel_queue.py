@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Confuciousay Reel queue: publishes the next finished Reel, one a day at 12:30 Pacific.
+"""Confuciousay Reel queue: publishes the next finished Reel, three a day: 09:00, 12:30 and 18:30 Pacific.
 
 Reels live on the `reels` branch (reels/NN.mp4). Order, captions and music are in queue.csv.
 Every Reel carries Meta's AI label; without the label nothing is posted. If the music is refused,
-the Reel goes out with its own voice only. State is in logs/reels.json, so a missed day shifts the
-queue by a day and nothing posts twice.
+the Reel goes out with its own voice only. State is in logs/reels.json, so a missed slot shifts the
+queue and nothing posts twice. Two Reels are never less than MIN_GAP hours apart.
 
-  python3 reel_queue.py               publish the next Reel if today's is due
+  python3 reel_queue.py               publish the next Reel if a slot is due
   python3 reel_queue.py --check 14    prepare Reel 14 at Meta and report; publishes nothing
 Env: IG_USER_ID, IG_ACCESS_TOKEN, REPO
 """
@@ -21,7 +21,7 @@ IG, TOKEN = os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"]
 REPO = os.environ.get("REPO", "mishotech-inc/confuciousay-machine")
 PT = ZoneInfo("America/Los_Angeles")
 START = date(2026, 12, 31)
-POST_AT, LATEST = (12, 30), (21, 0)
+SLOTS, LATEST, MIN_GAP = [(9, 0), (12, 30), (18, 30)], (21, 0), 2.5
 LOG = os.path.join(ROOT, "logs", "reels.json")
 
 
@@ -80,6 +80,21 @@ def prepare_with_fallback(row):
         return prepare(row, music=False), "voice only"
 
 
+def next_due(now, log):
+    """When the next Reel may go out today, or None if today is finished."""
+    today = [p for p in log if p["date"] == now.date().isoformat()]
+    if len(today) >= len(SLOTS):
+        return None
+    h, m = SLOTS[len(today)]
+    due = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    stamps = [datetime.fromisoformat(p["ts"]) for p in today if p.get("ts")]
+    if stamps:
+        due = max(due, max(stamps).astimezone(PT) + timedelta(hours=MIN_GAP))
+    if max(due, now) > now.replace(hour=LATEST[0], minute=LATEST[1], second=0, microsecond=0):
+        return None
+    return due
+
+
 def main():
     queue, log = load_queue(), load_log()
     if "--check" in sys.argv:
@@ -98,23 +113,22 @@ def main():
     for r in queue:
         hit = next((m for m in live if (m.get("caption") or "").strip() == r["caption"].strip()), None)
         if hit and r["reel"] not in done:
-            d = datetime.strptime(hit["timestamp"], "%Y-%m-%dT%H:%M:%S%z").astimezone(PT).date().isoformat()
-            log.append({"reel": r["reel"], "date": d, "media_id": hit["id"], "permalink": hit.get("permalink", ""), "audio": "?", "note": "found live"})
+            t = datetime.strptime(hit["timestamp"], "%Y-%m-%dT%H:%M:%S%z").astimezone(PT)
+            log.append({"reel": r["reel"], "date": t.date().isoformat(), "ts": t.isoformat(timespec="seconds"), "media_id": hit["id"],
+                        "permalink": hit.get("permalink", ""), "audio": "?", "note": "found live"})
             save_log(log); done.add(r["reel"])
-    if any(p["date"] == now.date().isoformat() for p in log):
-        print("today's Reel is already out"); return
     row = next((r for r in queue if r["reel"] not in done), None)
     if not row:
         print("QUEUE EMPTY: all Reels are published"); return
 
-    due = now.replace(hour=POST_AT[0], minute=POST_AT[1], second=0, microsecond=0)
-    if now > now.replace(hour=LATEST[0], minute=LATEST[1]):
-        print("too late today; the queue moves on tomorrow"); return
+    due = next_due(now, log)
+    if not due:
+        print("done for today; the queue goes on tomorrow"); return
     wait = (due - now).total_seconds()
     if wait > 5.4 * 3600:
         print("too early"); return
     if wait > 0:
-        print(f"waiting {wait/60:.0f} min for 12:30 PT"); time.sleep(wait)
+        print(f"waiting {wait/60:.0f} min for {due:%H:%M} PT"); time.sleep(wait)
 
     cid, audio = prepare_with_fallback(row)
     mid = api("POST", f"{IG}/media_publish", creation_id=cid)["id"]

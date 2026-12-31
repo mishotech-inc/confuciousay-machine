@@ -1,6 +1,6 @@
 name: reel-queue
-# One finished Reel a day at 12:30 Pacific, from queue.csv. GitHub starts timers late, so it is
-# started every hour; the first run of the day waits for 12:30, later runs see it is done and stop.
+# Three finished Reels a day at 09:00, 12:30 and 18:30 Pacific, from queue.csv. GitHub starts timers late,
+# so it is started every hour; each run waits for the next slot or stops when the day is done.
 # To pause: Actions > reel-queue > Disable workflow. To skip a Reel: delete its row in queue.csv.
 on:
   schedule:
