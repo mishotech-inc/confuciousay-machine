@@ -8,7 +8,7 @@ queue and nothing posts twice. Two Reels are never less than MIN_GAP hours apart
 
   python3 reel_queue.py               publish the next Reel if a slot is due
   python3 reel_queue.py --check 14    prepare Reel 14 at Meta and report; publishes nothing
-Env: IG_USER_ID, IG_ACCESS_TOKEN, REPO
+Env: IG_USER_ID, IG_ACCESS_TOKEN, REPO, CHAIN (set by the workflow: another part follows this one)
 """
 import csv, json, os, sys, time
 from datetime import date, datetime, timedelta
@@ -22,6 +22,7 @@ REPO = os.environ.get("REPO", "mishotech-inc/confuciousay-machine")
 PT = ZoneInfo("America/Los_Angeles")
 START = date(2026, 12, 31)
 SLOTS, LATEST, MIN_GAP = [(9, 0), (12, 30), (18, 30)], (21, 0), 2.5
+MAX_WAIT = 5 * 3600   # a GitHub job may run 6 hours at most
 LOG = os.path.join(ROOT, "logs", "reels.json")
 
 
@@ -125,8 +126,11 @@ def main():
     if not due:
         print("done for today; the queue goes on tomorrow"); return
     wait = (due - now).total_seconds()
-    if wait > 5.4 * 3600:
-        print("too early"); return
+    if wait > MAX_WAIT:
+        if not os.environ.get("CHAIN"):
+            print("too early"); return
+        nap = min(wait - 600, MAX_WAIT)
+        print(f"next slot {due:%H:%M} PT; sleeping {nap/60:.0f} min, then the next part takes over"); time.sleep(nap); return
     if wait > 0:
         print(f"waiting {wait/60:.0f} min for {due:%H:%M} PT"); time.sleep(wait)
 

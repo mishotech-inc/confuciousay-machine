@@ -1,11 +1,13 @@
 name: reel-queue
-# Three finished Reels a day at 09:00, 12:30 and 18:30 Pacific, from queue.csv. GitHub starts timers late,
-# so it is started every hour; each run waits for the next slot or stops when the day is done.
+# Three finished Reels a day at 09:00, 12:30 and 18:30 Pacific, from queue.csv.
+# GitHub's timer skips most starts in this repo (Dec 31, 2026: none between 22:36 and 13:20 PT), so one start
+# has to carry the whole day: the parts run one after the other, each waits for the next slot and posts one Reel.
+# Starts while a day is running wait in line and find the day done.
 # To pause: Actions > reel-queue > Disable workflow. To skip a Reel: delete its row in queue.csv.
 on:
   schedule:
-    - cron: "23 15-23 * * *"
-    - cron: "23 0-4 * * *"
+    - cron: "11,41 10-23 * * *"
+    - cron: "11,41 0-3 * * *"
   workflow_dispatch:
 concurrency:
   group: reel-queue
@@ -16,15 +18,21 @@ jobs:
   post:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
-        with: {fetch-depth: 1}
+        with: {ref: main, fetch-depth: 1}
       - run: pip install -q requests
       - name: Publish the next Reel if it is due
         env:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           REPO: ${{ github.repository }}
+          CHAIN: "1"
         run: python3 -u reel_queue.py
       - name: Save the log
         if: always()
